@@ -9,20 +9,41 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build Unsigned App
+      - name: Auto-detect & Build Unsigned App
         run: |
-          # 请确认项目文件名是 jianyukefu.xcodeproj 还是 jinyukefu.xcodeproj
-          PROJECT_FILE="jianyukefu.xcodeproj"
-          SCHEME_NAME="jianyukefu"
+          # 自动查找仓库里的 .xcworkspace 或 .xcodeproj
+          WORKSPACE=$(find . -maxdepth 3 -name "*.xcworkspace" ! -path "*/project.xcworkspace/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 3 -name "*.xcodeproj" | head -n 1)
 
-          xcodebuild -project "$PROJECT_FILE" \
-            -scheme "$SCHEME_NAME" \
-            -configuration Release \
-            -sdk iphoneos \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            CONFIGURATION_BUILD_DIR=./build
+          if [ -n "$WORKSPACE" ]; then
+            echo "找到 Workspace: $WORKSPACE"
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
+            echo "使用 Scheme: $SCHEME"
+            xcodebuild -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CONFIGURATION_BUILD_DIR="$PWD/build"
+          elif [ -n "$PROJECT" ]; then
+            echo "找到 Project: $PROJECT"
+            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
+            echo "使用 Scheme: $SCHEME"
+            xcodebuild -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CONFIGURATION_BUILD_DIR="$PWD/build"
+          else
+            echo "❌ 错误：仓库中未找到任何 .xcodeproj 或 .xcworkspace 文件，当前目录结构如下："
+            find . -maxdepth 3
+            exit 1
+          fi
 
       - name: Package into IPA
         run: |
