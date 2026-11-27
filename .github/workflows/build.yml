@@ -11,19 +11,19 @@ jobs:
 
       - name: Install CocoaPods dependencies
         run: |
-          PODFILE=$(find . -maxdepth 3 -name "Podfile" | head -n 1)
+          PODFILE=$(find . -maxdepth 4 -name "Podfile" ! -path "*/Pods/*" | head -n 1)
           if [ -n "$PODFILE" ]; then
             POD_DIR=$(dirname "$PODFILE")
             echo "在 $POD_DIR 运行 pod install"
-            pod install --project-directory="$POD_DIR"
+            pod install --project-directory="$POD_DIR" --repo-update
           else
             echo "未找到 Podfile，跳过 pod install"
           fi
 
       - name: Auto-detect & Build Unsigned App
         run: |
-          WORKSPACE=$(find . -maxdepth 3 -name "*.xcworkspace" ! -path "*/project.xcworkspace/*" ! -path "*/Pods/*" | head -n 1)
-          PROJECT=$(find . -maxdepth 3 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
+          WORKSPACE=$(find . -maxdepth 4 -name "*.xcworkspace" ! -path "*/project.xcworkspace/*" ! -path "*/Pods/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 4 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
 
           if [ -n "$WORKSPACE" ]; then
             echo "找到 Workspace: $WORKSPACE"
