@@ -9,15 +9,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Install CocoaPods dependencies
+        run: |
+          PODFILE=$(find . -maxdepth 3 -name "Podfile" | head -n 1)
+          if [ -n "$PODFILE" ]; then
+            POD_DIR=$(dirname "$PODFILE")
+            echo "在 $POD_DIR 运行 pod install"
+            pod install --project-directory="$POD_DIR"
+          else
+            echo "未找到 Podfile，跳过 pod install"
+          fi
+
       - name: Auto-detect & Build Unsigned App
         run: |
-          # 自动查找仓库里的 .xcworkspace 或 .xcodeproj
-          WORKSPACE=$(find . -maxdepth 3 -name "*.xcworkspace" ! -path "*/project.xcworkspace/*" | head -n 1)
-          PROJECT=$(find . -maxdepth 3 -name "*.xcodeproj" | head -n 1)
+          WORKSPACE=$(find . -maxdepth 3 -name "*.xcworkspace" ! -path "*/project.xcworkspace/*" ! -path "*/Pods/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 3 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
 
           if [ -n "$WORKSPACE" ]; then
             echo "找到 Workspace: $WORKSPACE"
-            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['workspace']['schemes'][0])")
             echo "使用 Scheme: $SCHEME"
             xcodebuild -workspace "$WORKSPACE" \
               -scheme "$SCHEME" \
@@ -29,7 +39,7 @@ jobs:
               CONFIGURATION_BUILD_DIR="$PWD/build"
           elif [ -n "$PROJECT" ]; then
             echo "找到 Project: $PROJECT"
-            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
+            SCHEME=$(xcodebuild -list -project "$PROJECT" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['project']['schemes'][0])")
             echo "使用 Scheme: $SCHEME"
             xcodebuild -project "$PROJECT" \
               -scheme "$SCHEME" \
@@ -40,8 +50,7 @@ jobs:
               CODE_SIGNING_ALLOWED=NO \
               CONFIGURATION_BUILD_DIR="$PWD/build"
           else
-            echo "❌ 错误：仓库中未找到任何 .xcodeproj 或 .xcworkspace 文件，当前目录结构如下："
-            find . -maxdepth 3
+            echo "未找到任何 .xcodeproj 或 .xcworkspace 文件"
             exit 1
           fi
 
