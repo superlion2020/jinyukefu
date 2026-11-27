@@ -16,12 +16,11 @@ jobs:
             POD_DIR=$(dirname "$PODFILE")
             echo "在 $POD_DIR 运行 pod install"
             pod install --project-directory="$POD_DIR"
-          else
-            echo "未找到 Podfile"
           fi
 
-      - name: Build Unsigned App
+      - name: Build Unsigned Archive
         run: |
+          ARCHIVE_PATH="$PWD/build/App.xcarchive"
           WORKSPACE=$(find . -maxdepth 4 -name "*.xcworkspace" ! -path "*/*.xcodeproj/*" ! -path "*/Pods/*" | head -n 1)
           PROJECT=$(find . -maxdepth 4 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
 
@@ -29,28 +28,30 @@ jobs:
             echo "使用 Workspace: $WORKSPACE"
             SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['workspace']['schemes'][0])")
             echo "使用 Scheme: $SCHEME"
-            xcodebuild -workspace "$WORKSPACE" \
+            xcodebuild archive \
+              -workspace "$WORKSPACE" \
               -scheme "$SCHEME" \
               -configuration Release \
               -sdk iphoneos \
+              -archivePath "$ARCHIVE_PATH" \
               SWIFT_ENABLE_EXPLICIT_MODULES=NO \
               CODE_SIGN_IDENTITY="" \
               CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGNING_ALLOWED=NO \
-              CONFIGURATION_BUILD_DIR="$PWD/build"
+              CODE_SIGNING_ALLOWED=NO
           elif [ -n "$PROJECT" ]; then
-            echo "未找到独立 Workspace，回退使用 Project: $PROJECT"
+            echo "使用 Project: $PROJECT"
             SCHEME=$(xcodebuild -list -project "$PROJECT" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['project']['schemes'][0])")
             echo "使用 Scheme: $SCHEME"
-            xcodebuild -project "$PROJECT" \
+            xcodebuild archive \
+              -project "$PROJECT" \
               -scheme "$SCHEME" \
               -configuration Release \
               -sdk iphoneos \
+              -archivePath "$ARCHIVE_PATH" \
               SWIFT_ENABLE_EXPLICIT_MODULES=NO \
               CODE_SIGN_IDENTITY="" \
               CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGNING_ALLOWED=NO \
-              CONFIGURATION_BUILD_DIR="$PWD/build"
+              CODE_SIGNING_ALLOWED=NO
           else
             echo "未找到任何工程文件"
             exit 1
@@ -59,7 +60,14 @@ jobs:
       - name: Package into IPA
         run: |
           mkdir -p Payload
-          cp -r ./build/*.app Payload/
+          APP_PATH=$(find "$PWD/build/App.xcarchive/Products/Applications" -name "*.app" -maxdepth 1 | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "未在 xcarchive 中找到 .app，列出 build 目录排查："
+            find "$PWD/build" -maxdepth 4
+            exit 1
+          fi
+          echo "找到 App: $APP_PATH"
+          cp -r "$APP_PATH" Payload/
           zip -r WebApp-unsigned.ipa Payload
 
       - name: Upload IPA
