@@ -11,36 +11,50 @@ jobs:
 
       - name: Install CocoaPods dependencies
         run: |
-          if [ -f "src/Podfile" ]; then
-            PODFILE="src/Podfile"
-          else
-            PODFILE=$(find . -maxdepth 4 -name "Podfile" ! -path "*/Pods/*" | head -n 1)
-          fi
-
+          PODFILE=$(find . -maxdepth 4 -name "Podfile" ! -path "*/Pods/*" | head -n 1)
           if [ -n "$PODFILE" ]; then
             POD_DIR=$(dirname "$PODFILE")
             echo "在 $POD_DIR 运行 pod install"
             pod install --project-directory="$POD_DIR"
+          else
+            echo "未找到 Podfile"
           fi
 
-      - name: Build Unsigned App from src
+      - name: Build Unsigned App
         run: |
-          PROJECT=$(find src -maxdepth 3 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
-          if [ -z "$PROJECT" ]; then
-            PROJECT=$(find . -maxdepth 4 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
+          WORKSPACE=$(find . -maxdepth 4 -name "*.xcworkspace" ! -path "*/*.xcodeproj/*" ! -path "*/Pods/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 4 -name "*.xcodeproj" ! -path "*/Pods/*" | head -n 1)
+
+          if [ -n "$WORKSPACE" ]; then
+            echo "使用 Workspace: $WORKSPACE"
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['workspace']['schemes'][0])")
+            echo "使用 Scheme: $SCHEME"
+            xcodebuild -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              SWIFT_ENABLE_EXPLICIT_MODULES=NO \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CONFIGURATION_BUILD_DIR="$PWD/build"
+          elif [ -n "$PROJECT" ]; then
+            echo "未找到独立 Workspace，回退使用 Project: $PROJECT"
+            SCHEME=$(xcodebuild -list -project "$PROJECT" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['project']['schemes'][0])")
+            echo "使用 Scheme: $SCHEME"
+            xcodebuild -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              SWIFT_ENABLE_EXPLICIT_MODULES=NO \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CONFIGURATION_BUILD_DIR="$PWD/build"
+          else
+            echo "未找到任何工程文件"
+            exit 1
           fi
-          echo "找到 Project: $PROJECT"
-          SCHEME=$(xcodebuild -list -project "$PROJECT" -json | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['project']['schemes'][0])")
-          echo "使用 Scheme: $SCHEME"
-          xcodebuild -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            SWIFT_ENABLE_EXPLICIT_MODULES=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            CONFIGURATION_BUILD_DIR="$PWD/build"
 
       - name: Package into IPA
         run: |
