@@ -11,8 +11,12 @@ jobs:
 
       - name: Build Unsigned App
         run: |
-          xcodebuild -project jianyukefu.xcodeproj \
-            -scheme "" \
+          # 请确认项目文件名是 jianyukefu.xcodeproj 还是 jinyukefu.xcodeproj
+          PROJECT_FILE="jianyukefu.xcodeproj"
+          SCHEME_NAME="jianyukefu"
+
+          xcodebuild -project "$PROJECT_FILE" \
+            -scheme "$SCHEME_NAME" \
             -configuration Release \
             -sdk iphoneos \
             CODE_SIGN_IDENTITY="" \
@@ -31,4 +35,3 @@ jobs:
         with:
           name: WebApp-unsigned-ipa
           path: WebApp-unsigned.ipa
-
